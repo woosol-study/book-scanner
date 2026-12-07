@@ -1,75 +1,146 @@
+ 
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>도서 바코드 스캔</title>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
 <style>
-*{box-sizing:border-box}
-body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f5f5f5;text-align:center}
-h2{color:#304d53}
-#reader{width:100%;max-width:500px;margin:auto}
-button{width:100%;max-width:500px;padding:16px;margin:8px 0;border:0;border-radius:8px;background:#304d53;color:white;font-size:17px}
-#result{font-size:22px;font-weight:bold;margin:20px 0}
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  background: #f5f5f5;
+  text-align: center;
+}
+h2 { color: #304b51; }
+video {
+  width: 100%;
+  max-width: 600px;
+  border-radius: 12px;
+}
+button {
+  width: 100%;
+  padding: 18px;
+  margin: 8px 0;
+  border: 0;
+  border-radius: 10px;
+  background: #304b51;
+  color: white;
+  font-size: 18px;
+}
+#result {
+  font-size: 23px;
+  font-weight: bold;
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
 </style>
 </head>
 <body>
+
 <h2>도서 바코드 스캔</h2>
 <p>책 뒷면의 바코드를 비춰주세요.</p>
-<div id="reader"></div>
+
+<video id="video" autoplay muted playsinline></video>
 <div id="result"></div>
+
 <button id="start">카메라 시작</button>
 <button id="copy" hidden>바코드 번호 복사</button>
 <button id="again" hidden>다시 스캔</button>
+
 <script>
-let scanner;
+let controls;
 let isbn = '';
 let found = false;
 
-async function startScan(){
+const el = id => document.getElementById(id);
+
+function validISBN(code) {
+  if (!/^(978|979)\d{10}$/.test(code)) return false;
+  let sum = 0;
+  for (let i = 0; i < 13; i++) {
+    sum += Number(code[i]) * (i % 2 ? 3 : 1);
+  }
+  return sum % 10 === 0;
+}
+
+async function startScan() {
+  if (controls) controls.stop();
+
   found = false;
-  document.getElementById('result').textContent = '';
-  document.getElementById('start').hidden = true;
-  document.getElementById('copy').hidden = true;
-  document.getElementById('again').hidden = true;
+  isbn = '';
+
+  el('start').hidden = true;
+  el('copy').hidden = true;
+  el('again').hidden = true;
+  el('result').textContent = '카메라 준비 중...';
+
   try {
-    scanner = new Html5Qrcode('reader',{
-      formatsToSupport:[
-        Html5QrcodeSupportedFormats.EAN_13
-      ]
-    });
-    await scanner.start(
-      {facingMode:'environment'},
-      {fps:10,qrbox:{width:250,height:120}},
-      async function(code){
-        if(found || !/^(978|979)\d{10}$/.test(code)) return;
+    const reader = new ZXingBrowser.BrowserMultiFormatReader();
+
+    controls = await reader.decodeFromConstraints(
+      {
+        audio: false,
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      },
+      el('video'),
+      (result, error, scanner) => {
+        if (!result || found) return;
+
+        const code = result.getText().trim();
+
+        if (!validISBN(code)) return;
+
         found = true;
         isbn = code;
-        document.getElementById('result').textContent = isbn;
-        try {await scanner.stop();} catch(e){}
-        document.getElementById('copy').hidden = false;
-        document.getElementById('again').hidden = false;
-      },
-      function(){}
+
+        scanner.stop();
+
+        el('result').textContent = isbn;
+        el('copy').hidden = false;
+        el('again').hidden = false;
+
+        if (navigator.vibrate) {
+          navigator.vibrate(200);
+        }
+      }
     );
-  } catch(e){
-    document.getElementById('result').textContent =
-      '카메라 실행 실패: ' + e;
-    document.getElementById('start').hidden = false;
+
+    if (!found) {
+      el('result').textContent = '바코드 인식 중...';
+    }
+
+  } catch (e) {
+    el('result').textContent = '카메라 오류: ' + e.message;
+    el('start').hidden = false;
   }
 }
 
-document.getElementById('start').onclick = startScan;
-document.getElementById('again').onclick = startScan;
-document.getElementById('copy').onclick = async function(){
+el('start').onclick = startScan;
+el('again').onclick = startScan;
+
+el('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(isbn);
     alert('바코드 번호가 복사되었습니다.');
-  } catch(e){
+  } catch (e) {
     alert('화면의 바코드 번호를 직접 복사해주세요.');
   }
 };
+
+window.addEventListener('pagehide', () => {
+  if (controls) controls.stop();
+});
 </script>
+
+</body>
+</html>
+
 </body>
 </html>
