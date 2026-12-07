@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도서 바코드 스캔</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font-family:Arial,sans-serif;background:#f5f5f5;text-align:center}
+h2{color:#304d53}
+#reader{width:100%;max-width:500px;margin:auto}
+button{width:100%;max-width:500px;padding:16px;margin:8px 0;border:0;border-radius:8px;background:#304d53;color:white;font-size:17px}
+#result{font-size:22px;font-weight:bold;margin:20px 0}
+</style>
+</head>
+<body>
+<h2>도서 바코드 스캔</h2>
+<p>책 뒷면의 바코드를 비춰주세요.</p>
+<div id="reader"></div>
+<div id="result"></div>
+<button id="start">카메라 시작</button>
+<button id="copy" hidden>바코드 번호 복사</button>
+<button id="again" hidden>다시 스캔</button>
+<script>
+let scanner;
+let isbn = '';
+let found = false;
+
+async function startScan(){
+  found = false;
+  document.getElementById('result').textContent = '';
+  document.getElementById('start').hidden = true;
+  document.getElementById('copy').hidden = true;
+  document.getElementById('again').hidden = true;
+  try {
+    scanner = new Html5Qrcode('reader',{
+      formatsToSupport:[
+        Html5QrcodeSupportedFormats.EAN_13
+      ]
+    });
+    await scanner.start(
+      {facingMode:'environment'},
+      {fps:10,qrbox:{width:250,height:120}},
+      async function(code){
+        if(found || !/^(978|979)\d{10}$/.test(code)) return;
+        found = true;
+        isbn = code;
+        document.getElementById('result').textContent = isbn;
+        try {await scanner.stop();} catch(e){}
+        document.getElementById('copy').hidden = false;
+        document.getElementById('again').hidden = false;
+      },
+      function(){}
+    );
+  } catch(e){
+    document.getElementById('result').textContent =
+      '카메라 실행 실패: ' + e;
+    document.getElementById('start').hidden = false;
+  }
+}
+
+document.getElementById('start').onclick = startScan;
+document.getElementById('again').onclick = startScan;
+document.getElementById('copy').onclick = async function(){
+  try {
+    await navigator.clipboard.writeText(isbn);
+    alert('바코드 번호가 복사되었습니다.');
+  } catch(e){
+    alert('화면의 바코드 번호를 직접 복사해주세요.');
+  }
+};
+</script>
+</body>
+</html>
