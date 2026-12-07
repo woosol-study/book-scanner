@@ -1,10 +1,9 @@
- 
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>도서 바코드 스캔</title>
+<title>도서 바코드 스캔 V6</title>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
 <style>
 body {
@@ -31,51 +30,59 @@ button {
   font-size: 18px;
 }
 #result {
-  font-size: 23px;
+  font-size: 26px;
   font-weight: bold;
   margin: 20px 0;
-  overflow-wrap: anywhere;
+}
+#status {
+  margin: 15px 0;
+  color: #555;
 }
 </style>
 </head>
 <body>
 
-<h2>도서 바코드 스캔</h2>
-<p>책 뒷면의 바코드를 비춰주세요.</p>
+<h2>도서 바코드 스캔 V6</h2>
+<p>바코드를 카메라에 비춰주세요.</p>
 
 <video id="video" autoplay muted playsinline></video>
+
+<div id="status">카메라 대기 중</div>
 <div id="result"></div>
 
 <button id="start">카메라 시작</button>
-<button id="copy" hidden>바코드 번호 복사</button>
-<button id="again" hidden>다시 스캔</button>
+<button id="stop">카메라 정지</button>
+<button id="copy">바코드 번호 복사</button>
 
 <script>
-let controls;
-let isbn = '';
-let found = false;
+let controls = null;
+let code = "";
+let running = false;
 
-const el = id => document.getElementById(id);
+const video = document.getElementById("video");
+const status = document.getElementById("status");
+const result = document.getElementById("result");
 
-function validISBN(code) {
-  if (!/^(978|979)\d{10}$/.test(code)) return false;
-  let sum = 0;
-  for (let i = 0; i < 13; i++) {
-    sum += Number(code[i]) * (i % 2 ? 3 : 1);
+function stopCamera() {
+  if (controls) {
+    controls.stop();
+    controls = null;
   }
-  return sum % 10 === 0;
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(
+      track => track.stop()
+    );
+    video.srcObject = null;
+  }
+  running = false;
 }
 
-async function startScan() {
-  if (controls) controls.stop();
-
-  found = false;
-  isbn = '';
-
-  el('start').hidden = true;
-  el('copy').hidden = true;
-  el('again').hidden = true;
-  el('result').textContent = '카메라 준비 중...';
+document.getElementById("start").onclick = async function() {
+  if (running) return;
+  running = true;
+  code = "";
+  result.textContent = "";
+  status.textContent = "카메라 연결 중...";
 
   try {
     const reader = new ZXingBrowser.BrowserMultiFormatReader();
@@ -84,63 +91,63 @@ async function startScan() {
       {
         audio: false,
         video: {
-          facingMode: { ideal: 'environment' },
+          facingMode: { ideal: "environment" },
           width: { ideal: 1280 },
           height: { ideal: 720 }
         }
       },
-      el('video'),
-      (result, error, scanner) => {
-        if (!result || found) return;
+      video,
+      function(res, err, ctrl) {
+        if (!running) return;
 
-        const code = result.getText().trim();
+        if (res) {
+          const value = res.getText();
 
-        if (!validISBN(code)) return;
+          if (!/^\d{8,14}$/.test(value)) return;
 
-        found = true;
-        isbn = code;
+          code = value;
+          result.textContent = code;
+          status.textContent = "바코드 인식 성공";
 
-        scanner.stop();
+          if (navigator.vibrate) {
+            navigator.vibrate(200);
+          }
 
-        el('result').textContent = isbn;
-        el('copy').hidden = false;
-        el('again').hidden = false;
-
-        if (navigator.vibrate) {
-          navigator.vibrate(200);
+          ctrl.stop();
+          stopCamera();
+        } else {
+          status.textContent = "바코드 인식 중...";
         }
       }
     );
 
-    if (!found) {
-      el('result').textContent = '바코드 인식 중...';
-    }
-
   } catch (e) {
-    el('result').textContent = '카메라 오류: ' + e.message;
-    el('start').hidden = false;
-  }
-}
-
-el('start').onclick = startScan;
-el('again').onclick = startScan;
-
-el('copy').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(isbn);
-    alert('바코드 번호가 복사되었습니다.');
-  } catch (e) {
-    alert('화면의 바코드 번호를 직접 복사해주세요.');
+    stopCamera();
+    status.textContent = "오류: " + e.message;
   }
 };
 
-window.addEventListener('pagehide', () => {
-  if (controls) controls.stop();
-});
-</script>
+document.getElementById("stop").onclick = function() {
+  stopCamera();
+  status.textContent = "카메라 정지";
+};
 
-</body>
-</html>
+document.getElementById("copy").onclick = async function() {
+  if (!code) {
+    alert("인식된 바코드가 없습니다.");
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(code);
+    alert("바코드 번호를 복사했습니다.");
+  } catch (e) {
+    alert("바코드 번호: " + code);
+  }
+};
+
+window.addEventListener("pagehide", stopCamera);
+</script>
 
 </body>
 </html>
